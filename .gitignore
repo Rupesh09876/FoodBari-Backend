@@ -1,0 +1,21 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Runtime uploaded images
+public/uploads/
+
+# Generated reports and logs
+npm-audit-report.json
+*.log
+npm-debug.log*
+
+# OS files
+.DS_Store
