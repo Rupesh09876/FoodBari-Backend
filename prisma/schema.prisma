@@ -1,0 +1,450 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  ADMIN
+  RESTAURANT_OWNER
+  RESTAURANT_MANAGER
+  CUSTOMER
+
+  @@map("user_role_enum")
+}
+
+enum ParentOrderStatus {
+  SUBMITTED_WHATSAPP_PENDING
+  PAYMENT_PENDING
+  PAYMENT_VERIFIED
+  IN_FULFILLMENT
+  PARTIALLY_DELIVERED
+  DELIVERED
+  PARTIALLY_FULFILLED_CLOSED
+  CANCELLED_NO_PAYMENT
+  CANCELLED_REFUNDED
+  CANCELLED_REFUND_PENDING
+
+  @@map("parent_order_status_enum")
+}
+
+enum SubOrderStatus {
+  PENDING_FORWARD
+  FORWARDED_TO_RESTAURANT
+  ACCEPTED
+  REJECTED
+  PREPARING
+  READY_FOR_DELIVERY
+  OUT_FOR_DELIVERY
+  DELIVERED
+  CANCELLED
+
+  @@map("sub_order_status_enum")
+}
+
+enum PaymentVerificationStatus {
+  PENDING
+  PARTIALLY_PAID
+  VERIFIED
+  OVERPAID
+  PARTIALLY_REFUNDED
+  REFUNDED
+  FAILED
+
+  @@map("payment_verification_status_enum")
+}
+
+enum PaymentMethod {
+  ESEWA
+  KHALTI
+  BANK_TRANSFER
+  OTHER_MANUAL
+
+  @@map("payment_method_enum")
+}
+
+enum TransactionType {
+  RECEIPT
+  REVERSAL
+  REFUND
+
+  @@map("transaction_type_enum")
+}
+
+enum AdjustmentDirection {
+  INCREASE
+  DECREASE
+
+  @@map("adjustment_direction_enum")
+}
+
+enum RefundRequestStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+
+  @@map("refund_request_status_enum")
+}
+
+model Restaurant {
+  id                  String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name                String   @db.VarChar(255)
+  slug                String   @unique @db.VarChar(255)
+  phone               String   @db.VarChar(50)
+  email               String   @unique @db.VarChar(255)
+  district            String   @db.VarChar(100)
+  addressLine         String   @map("address_line") @db.Text
+  latitude            Decimal  @db.Decimal(9, 6)
+  longitude           Decimal  @db.Decimal(9, 6)
+  maxDeliveryRadiusKm Decimal  @default(10.00) @map("max_delivery_radius_km") @db.Decimal(5, 2)
+  deliveryEnabled     Boolean  @default(true) @map("delivery_enabled")
+  deliveryCharge      Decimal  @default(0.00) @map("delivery_charge") @db.Decimal(10, 2)
+  isActive            Boolean  @default(true) @map("is_active")
+  logoUrl             String?  @map("logo_url") @db.Text
+  logoStorageId       String?  @map("logo_storage_id") @db.VarChar(255)
+  coverImageUrl       String?  @map("cover_image_url") @db.Text
+  coverImageStorageId String?  @map("cover_image_storage_id") @db.VarChar(255)
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt           DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  users               User[]
+  categories          Category[]
+  menuItems           MenuItem[]
+  subOrders           RestaurantSubOrder[]
+  favoritedBy         CustomerFavoriteRestaurant[]
+  reviews             Review[]
+
+  @@map("restaurants")
+}
+
+model User {
+  id                         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email                      String   @unique @db.VarChar(255)
+  phone                      String   @db.VarChar(50)
+  name                       String?  @db.VarChar(255)
+  passwordHash               String   @map("password_hash") @db.VarChar(255)
+  role                       UserRole @default(CUSTOMER)
+  tokenVersion               Int      @default(0) @map("token_version")
+  firstLoginMustChangePassword Boolean @default(false) @map("first_login_must_change_password")
+  isActive                   Boolean  @default(true) @map("is_active")
+  restaurantId               String?  @map("restaurant_id") @db.Uuid
+  avatarUrl                  String?  @map("avatar_url") @db.Text
+  avatarStorageId            String?  @map("avatar_storage_id") @db.VarChar(255)
+  createdAt                  DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt                  DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  restaurant              Restaurant?                  @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  refreshTokens           RefreshToken[]
+  addresses               CustomerAddress[]
+  parentOrders            ParentOrder[]
+  verifiedPayments        Payment[]                     @relation("VerifiedPayments")
+  appliedAdjustments      PaymentAdjustment[]           @relation("AppliedAdjustments")
+  favoriteRestaurants     CustomerFavoriteRestaurant[]
+  favoriteItems           CustomerFavoriteItem[]
+  auditLogs               AuditLog[]
+  performedTransactions   PaymentTransaction[]          @relation("PerformedTransactions")
+  requestedRefunds        RefundRequest[]                @relation("RequestedRefunds")
+  processedRefunds        RefundRequest[]                @relation("ProcessedRefunds")
+  reviews                 Review[]
+
+  @@index([restaurantId])
+  @@map("users")
+}
+
+model RefreshToken {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  tokenHash String   @unique @map("token_hash") @db.VarChar(255)
+  expiresAt DateTime @map("expires_at") @db.Timestamptz
+  revoked   Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+model CustomerAddress {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  customerId  String   @map("customer_id") @db.Uuid
+  addressLine String   @map("address_line") @db.Text
+  landmark    String?  @db.VarChar(255)
+  district    String   @db.VarChar(100)
+  latitude    Decimal  @db.Decimal(9, 6)
+  longitude   Decimal  @db.Decimal(9, 6)
+  isDefault   Boolean  @default(false) @map("is_default")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  customer User @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+  @@map("customer_addresses")
+}
+
+model Category {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  restaurantId String   @map("restaurant_id") @db.Uuid
+  name         String   @db.VarChar(150)
+  displayOrder Int      @default(0) @map("display_order")
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  menuItems  MenuItem[]
+
+  @@unique([id, restaurantId], name: "category_tenant_uq")
+  @@index([restaurantId])
+  @@map("categories")
+}
+
+model MenuItem {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  restaurantId String   @map("restaurant_id") @db.Uuid
+  categoryId   String   @map("category_id") @db.Uuid
+  name         String   @db.VarChar(255)
+  description  String?  @db.Text
+  price        Decimal  @db.Decimal(10, 2)
+  isAvailable  Boolean  @default(true) @map("is_available")
+  imageUrl     String?  @map("image_url") @db.Text
+  imageStorageId String? @map("image_storage_id") @db.VarChar(255)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  category   Category   @relation(fields: [categoryId, restaurantId], references: [id, restaurantId], onDelete: Restrict)
+  orderItems OrderItem[]
+  favoritedBy CustomerFavoriteItem[]
+
+  @@unique([id, restaurantId], name: "menu_item_tenant_uq")
+  @@index([restaurantId])
+  @@index([categoryId])
+  @@map("menu_items")
+}
+
+model CustomerFavoriteRestaurant {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  customerId   String   @map("customer_id") @db.Uuid
+  restaurantId String   @map("restaurant_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  customer   User       @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@unique([customerId, restaurantId])
+  @@map("customer_favorite_restaurants")
+}
+
+model CustomerFavoriteItem {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  customerId String   @map("customer_id") @db.Uuid
+  menuItemId String   @map("menu_item_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  customer User     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  menuItem MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+
+  @@unique([customerId, menuItemId])
+  @@map("customer_favorite_items")
+}
+
+model ParentOrder {
+  id                      String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  customerId              String           @map("customer_id") @db.Uuid
+  idempotencyKey          String           @map("idempotency_key") @db.VarChar(100)
+  requestFingerprint      String           @map("request_fingerprint") @db.VarChar(64)
+  deliveryAddressSnapshot Json             @map("delivery_address_snapshot")
+  totalAmount             Decimal          @map("total_amount") @db.Decimal(10, 2)
+  parentOrderStatus       ParentOrderStatus @default(SUBMITTED_WHATSAPP_PENDING) @map("parent_order_status")
+  createdAt               DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt               DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  customer       User                 @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  subOrders      RestaurantSubOrder[]
+  payment        Payment?
+  refundRequests RefundRequest[]
+
+  @@unique([customerId, idempotencyKey], name: "customer_idempotency_uq")
+  @@index([customerId])
+  @@index([parentOrderStatus])
+  @@map("parent_orders")
+}
+
+model RestaurantSubOrder {
+  id                     String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  parentOrderId          String         @map("parent_order_id") @db.Uuid
+  restaurantId           String         @map("restaurant_id") @db.Uuid
+  subOrderStatus          SubOrderStatus @default(PENDING_FORWARD) @map("sub_order_status")
+  restaurantNameSnapshot String         @map("restaurant_name_snapshot") @db.VarChar(255)
+  subtotalAmount         Decimal        @map("subtotal_amount") @db.Decimal(10, 2)
+  deliveryCharge         Decimal        @default(0.00) @map("delivery_charge") @db.Decimal(10, 2)
+  totalAmount            Decimal        @map("total_amount") @db.Decimal(10, 2)
+  createdAt              DateTime       @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt              DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  parentOrder   ParentOrder  @relation(fields: [parentOrderId], references: [id], onDelete: Restrict)
+  restaurant    Restaurant   @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  orderItems    OrderItem[]
+  refundRequests RefundRequest[]
+  review        Review?
+
+  @@unique([id, restaurantId], name: "sub_order_tenant_uq")
+  @@unique([parentOrderId, id], name: "sub_order_parent_uq")
+  @@index([parentOrderId])
+  @@index([restaurantId])
+  @@index([subOrderStatus])
+  @@map("restaurant_sub_orders")
+}
+
+model OrderItem {
+  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  subOrderId        String   @map("sub_order_id") @db.Uuid
+  restaurantId      String   @map("restaurant_id") @db.Uuid
+  menuItemId        String   @map("menu_item_id") @db.Uuid
+  itemNameSnapshot  String   @map("item_name_snapshot") @db.VarChar(255)
+  unitPriceSnapshot Decimal  @map("unit_price_snapshot") @db.Decimal(10, 2)
+  quantity          Int
+  totalPrice        Decimal  @map("total_price") @db.Decimal(10, 2)
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  subOrder RestaurantSubOrder @relation(fields: [subOrderId, restaurantId], references: [id, restaurantId], onDelete: Restrict)
+  menuItem MenuItem           @relation(fields: [menuItemId, restaurantId], references: [id, restaurantId], onDelete: Restrict)
+
+  @@index([subOrderId])
+  @@map("order_items")
+}
+
+model Payment {
+  id                 String                    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  parentOrderId      String                    @unique @map("parent_order_id") @db.Uuid
+  baseExpectedAmount Decimal                   @map("base_expected_amount") @db.Decimal(10, 2)
+  verificationStatus PaymentVerificationStatus @default(PENDING) @map("verification_status")
+  verifiedBy         String?                   @map("verified_by") @db.Uuid
+  verifiedAt         DateTime?                 @map("verified_at") @db.Timestamptz
+  adminNotes         String?                   @map("admin_notes") @db.Text
+  createdAt          DateTime                  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt          DateTime                  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  parentOrder    ParentOrder          @relation(fields: [parentOrderId], references: [id], onDelete: Restrict)
+  verifier       User?                @relation("VerifiedPayments", fields: [verifiedBy], references: [id], onDelete: Restrict)
+  adjustments    PaymentAdjustment[]
+  transactions   PaymentTransaction[]
+  refundRequests RefundRequest[]
+
+  @@unique([parentOrderId, id], name: "payment_parent_uq")
+  @@index([verificationStatus])
+  @@map("payments")
+}
+
+model PaymentAdjustment {
+  id        String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  paymentId String             @map("payment_id") @db.Uuid
+  direction AdjustmentDirection
+  amount    Decimal            @db.Decimal(10, 2)
+  reason    String             @db.Text
+  appliedBy String             @map("applied_by") @db.Uuid
+  createdAt DateTime           @default(now()) @map("created_at") @db.Timestamptz
+
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  actor   User    @relation("AppliedAdjustments", fields: [appliedBy], references: [id], onDelete: Restrict)
+
+  @@index([paymentId])
+  @@map("payment_adjustments")
+}
+
+model RefundRequest {
+  id              String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  paymentId       String              @map("payment_id") @db.Uuid
+  parentOrderId   String              @map("parent_order_id") @db.Uuid
+  subOrderId      String?             @map("sub_order_id") @db.Uuid
+  amount          Decimal             @db.Decimal(10, 2)
+  reason          String              @db.Text
+  status          RefundRequestStatus @default(PENDING)
+  requestedBy     String              @map("requested_by") @db.Uuid
+  processedBy     String?             @map("processed_by") @db.Uuid
+  refundMethod    PaymentMethod       @map("refund_method")
+  refundReference String?             @map("refund_reference") @db.VarChar(100)
+  failureReason   String?             @map("failure_reason") @db.Text
+  createdAt       DateTime            @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  payment      Payment             @relation(fields: [parentOrderId, paymentId], references: [parentOrderId, id], onDelete: Restrict)
+  parentOrder  ParentOrder         @relation(fields: [parentOrderId], references: [id], onDelete: Restrict)
+  subOrder     RestaurantSubOrder? @relation(fields: [parentOrderId, subOrderId], references: [parentOrderId, id], onDelete: Restrict)
+  requester    User                @relation("RequestedRefunds", fields: [requestedBy], references: [id], onDelete: Restrict)
+  processor    User?               @relation("ProcessedRefunds", fields: [processedBy], references: [id], onDelete: Restrict)
+  transactions PaymentTransaction[]
+
+  @@unique([id, paymentId], name: "refund_request_payment_uq")
+  @@index([paymentId])
+  @@index([status])
+  @@map("refund_requests")
+}
+
+model PaymentTransaction {
+  id                   String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  paymentId            String          @map("payment_id") @db.Uuid
+  refundRequestId      String?         @unique @map("refund_request_id") @db.Uuid
+  targetTransactionId  String?         @map("target_transaction_id") @db.Uuid
+  type                 TransactionType
+  amount               Decimal         @db.Decimal(10, 2)
+  paymentMethod        PaymentMethod   @map("payment_method")
+  transactionReference String          @map("transaction_reference") @db.VarChar(100)
+  notes                String?         @db.Text
+  performedBy          String          @map("performed_by") @db.Uuid
+  createdAt            DateTime        @default(now()) @map("created_at") @db.Timestamptz
+
+  payment              Payment              @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  refundRequest        RefundRequest?       @relation(fields: [refundRequestId, paymentId], references: [id, paymentId], onDelete: Restrict)
+  targetTransaction    PaymentTransaction?  @relation("ReversalTargets", fields: [targetTransactionId], references: [id], onDelete: Restrict)
+  reversalTransactions PaymentTransaction[] @relation("ReversalTargets")
+  actor                User                 @relation("PerformedTransactions", fields: [performedBy], references: [id], onDelete: Restrict)
+
+  @@index([paymentId])
+  @@index([targetTransactionId])
+  @@map("payment_transactions")
+}
+
+model Review {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  customerId   String   @map("customer_id") @db.Uuid
+  subOrderId   String   @unique @map("sub_order_id") @db.Uuid
+  restaurantId String   @map("restaurant_id") @db.Uuid
+  rating       Int
+  reviewText   String?  @map("review_text") @db.Text
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  customer   User               @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  restaurant Restaurant         @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  subOrder   RestaurantSubOrder @relation(fields: [subOrderId, restaurantId], references: [id, restaurantId], onDelete: Restrict)
+
+  @@unique([customerId, subOrderId], name: "customer_sub_order_review_uq")
+  @@unique([subOrderId, restaurantId], name: "sub_order_restaurant_review_uq")
+  @@index([restaurantId])
+  @@index([customerId])
+  @@map("reviews")
+}
+
+model AuditLog {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId     String?  @map("user_id") @db.Uuid
+  action     String   @db.VarChar(100)
+  entityName String   @map("entity_name") @db.VarChar(100)
+  entityId   String   @map("entity_id") @db.Uuid
+  oldValues  Json?    @map("old_values")
+  newValues  Json?    @map("new_values")
+  ipAddress  String?  @map("ip_address") @db.VarChar(45)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([entityName, entityId])
+  @@map("audit_logs")
+}
